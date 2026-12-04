@@ -25,3 +25,9 @@ milestone1/results/*_test_predictions_*.txt
 
 # TensorBoard logs written by the original SIB-200 training script
 milestone1/runs/
+
+# Milestone 3: raw Wikipedia text, CPT adapter, logs and predictions (rebuilt by the notebook)
+milestone3/data/
+milestone3/adapters/
+milestone3/results/logs/*.log
+milestone3/results/predictions/
