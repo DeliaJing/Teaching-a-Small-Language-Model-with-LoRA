@@ -1,6 +1,6 @@
 # Teaching a Small Language Model Your Language with LoRA
 
-**Deep Learning Group Project, Milestones 1 and 2** · Our language: **Hungarian**
+**Deep Learning Group Project, Milestones 1, 2 and 3** · Our language: **Hungarian**
 
 | Name | Neptun Code |
 |---|---|
@@ -35,6 +35,14 @@ milestone2/
     runs.csv                          every run we did, with its settings and results
     tables.md                         all result tables
     plots/                            the figures below
+milestone3/
+  Milestone3.ipynb                    the whole Milestone 3 experiment (Google Colab, T4), with outputs
+  Milestone3_helper.py                helper code: Wikipedia text, overlap check, CPT, perplexity
+  results/
+    runs.csv                          every run, with its settings and results
+    tables.md                         all result tables
+    overlap/                          overlap checks (Wikipedia vs benchmarks, SIB-200 vs Belebele)
+    plots/                            the figures in the Milestone 3 section
 ```
 
 ---
@@ -177,6 +185,141 @@ The default setting was rank 16, 4-bit, learning rate 2e-4, 2 epochs. Each row c
 
 ---
 
+## Milestone 3: Continued pretraining, related languages and English
+
+In Milestone 3 we asked three questions:
+
+1. Does extra pretraining on raw Hungarian text help?
+2. Does training on Hungarian also help Finnish and Estonian (both in the same language family as Hungarian)?
+3. How much English ability does the model lose?
+
+Everything else stays as in Milestone 2: 4-bit Qwen3-1.7B, the same prompts and scoring, the best LoRA
+setting (rank 16, learning rate 5e-4, 2 epochs) and the same 299 Belebele questions. Every LoRA setup was
+trained with seeds 1–3. All Milestone 3 runs were done on a free Google Colab T4 GPU
+(`milestone3/Milestone3.ipynb`, helper code in `milestone3/Milestone3_helper.py`).
+
+### What we did
+
+| Run | What it is |
+|---|---|
+| No training | the model as it is |
+| LoRA on Hungarian | the Milestone 2 setting, trained again so we can test it on the new languages |
+| LoRA on English | the same training on English SIB-200, to compare with Hungarian in Q2 |
+| CPT only | LoRA trained on 3M tokens of Hungarian Wikipedia (the model learns to predict the next word) |
+| CPT + LoRA on Hungarian | the CPT add-on, then trained further on Hungarian SIB-200 |
+| LoRA on Finnish / Estonian | training directly in the language, the upper limit for Q2 |
+
+* **Continued pretraining (CPT)** follows Unsloth's CPT notebook: 546 Hungarian Wikipedia articles
+  (3.0M tokens), blocks of 1024 tokens, 1 epoch, learning rate 1e-4. It took 29 minutes. To fit our GPU we
+  did not train the embedding layers, which Unsloth's notebook does.
+* Every model was tested on SIB-200 and Belebele in Hungarian, English, Finnish and Estonian, and we
+  measured **perplexity** (how well the model predicts normal text; lower is better) on separate Wikipedia
+  articles in the same four languages.
+
+### Checking for overlap
+
+SIB-200 and Belebele are both built from FLORES-200 sentences, so we checked two things:
+
+* **Wikipedia text vs. the benchmarks.** We looked for any 8-word sequence shared between a Wikipedia
+  article and any SIB-200 sentence or Belebele passage, question or answer. None of the 546 articles
+  had one, so nothing had to be removed.
+* **SIB-200 training sentences inside Belebele passages.** This is a real overlap: **196 of our 299**
+  Belebele questions (587 of all 900) have at least one SIB-200 training sentence in their passage, and
+  all our LoRA models were trained on those sentences. So we also report Belebele on the 103 "clean"
+  questions. The trained models do *not* score lower on the clean questions (Hungarian LoRA: 55.0% clean
+  vs 52.3% on all 299), so the overlap did not inflate our Belebele results.
+
+### Q1: Does continued pretraining help?
+
+| Method | SIB-200 hun test | Belebele hun (299) | Belebele hun clean | Perplexity hun |
+|---|---|---|---|---|
+| No training | 48.5% | 37.1% | 32.0% | 10.6 |
+| LoRA on Hungarian | **87.3 ± 0.5%** | **52.3 ± 2.7%** | 55.0 ± 3.1% | 9.8 |
+| CPT only | 32.8% | 27.4% | 23.3% | **7.3** |
+| CPT + LoRA on Hungarian | 86.6 ± 1.2% | 50.2 ± 1.2% | 54.0 ± 1.1% | 9.0 |
+
+**No, not on our benchmarks.** CPT did what it should for language modelling: Hungarian perplexity fell
+from 10.6 to 7.3. But after the same LoRA training, the model with CPT was not better: 86.6% vs 87.3% on
+SIB-200 (per seed: −1.5, +0.5 and −1.0 points), and 50.2% vs 52.3% on Belebele. These differences are
+about the size of the differences between seeds. On its own, CPT even made the model worse at the tasks
+(SIB-200 fell from 48.5% to 32.8%): training on plain text made it stop behaving like a chat model that
+answers instructions. The LoRA run on Hungarian also reproduced Milestone 2 (87.3% vs 87.8%).
+
+![CPT](milestone3/results/plots/q1_cpt.png)
+
+### Q2: Does Hungarian help Finnish and Estonian?
+
+SIB-200 test accuracy, by training language (rows) and test language (columns):
+
+![Transfer between languages](milestone3/results/plots/q2_transfer_matrix.png)
+
+| LoRA trained on | SIB-200 fin | SIB-200 est | Belebele fin | Belebele est |
+|---|---|---|---|---|
+| (no training) | 49.5% | 49.5% | 39.5% | 29.8% |
+| English | 83.8 ± 1.3% | 79.6 ± 0.7% | 54.3 ± 1.0% | 47.3 ± 0.5% |
+| Hungarian | 84.1 ± 0.6% | 82.4 ± 0.8% | 51.6 ± 2.8% | 46.8 ± 1.5% |
+| Hungarian, with CPT | **86.3 ± 1.3%** | 84.6 ± 2.5% | 51.1 ± 0.2% | 41.7 ± 3.4% |
+| Finnish / Estonian (upper limit) | 85.9 ± 1.7% | **85.8 ± 1.0%** | 52.7 ± 2.4% | 44.4 ± 1.5% |
+
+* **Most of the gain comes from learning the task, not from the language.** Training on any of the four
+  languages takes Finnish and Estonian from about 50% to 80–86%. Even Hungarian itself gets 88.9% from the
+  English-trained model, more than from the Hungarian one (87.3%).
+* **Hungarian helps Estonian a bit more than English does**: 82.4% vs 79.6%, better in all three seeds
+  (+2.5, +4.4, +1.5 points). For Finnish there is no difference (84.1% vs 83.8%).
+* **Hungarian training gets close to training in the language itself**: 1.8 points below on Finnish and
+  3.4 points below on Estonian.
+* **With CPT, Hungarian training transfers best**: 86.3% on Finnish (as good as training on Finnish) and
+  84.6% on Estonian.
+* **Belebele shows no language effect.** All trained models reach 51–54% on Finnish and 42–47% on
+  Estonian; even training directly in Finnish or Estonian is not better than training in English.
+
+### Q3: How much English does the model lose?
+
+| Method | SIB-200 eng | Belebele eng (299) | Perplexity eng |
+|---|---|---|---|
+| No training | 50.0% | 57.9% | 14.2 |
+| LoRA on English | 91.8 ± 1.2% | 76.6 ± 0.6% | 12.3 |
+| LoRA on Hungarian | 90.2 ± 1.5% | **77.1 ± 1.1%** | 12.3 |
+| CPT only | 45.1% | 67.9% | 10.1 |
+| CPT + LoRA on Hungarian | 91.2 ± 1.0% | 73.9 ± 0.9% | 10.6 |
+
+**We found no loss in English.** Training on Hungarian made English *better* on every measure:
+English SIB-200 went from 50.0% to 90.2% (almost the same as training on English, 91.8%), and English
+Belebele from 57.9% to 77.1%. The only small cost is from CPT: with CPT, English Belebele is 3.2 points
+lower than without it (73.9% vs 77.1%).
+
+Perplexity is not a clean measure of English ability here. It went down in *all four* languages after
+any training, and after CPT by about the same amount in every language (−29% English, −32% Hungarian,
+−32% Finnish, −37% Estonian). Our perplexity text is Wikipedia, like the CPT text, so the model mostly got
+used to Wikipedia-style text in general, not to Hungarian in particular.
+
+![Perplexity](milestone3/results/plots/q3_perplexity.png)
+
+### What we learned
+
+* **Continued pretraining did not help.** 3M tokens of Hungarian Wikipedia made the model better at predicting
+  Hungarian text, but not better at topic classification or reading comprehension after fine-tuning.
+* **The model mostly learns the task, not the language.** With 701 training sentences, the training language
+  matters little: English training is about as good as Hungarian training even on Hungarian.
+* **Related languages help a little.** Hungarian transfers to Estonian better than English does (+2.8 points),
+  but not to Finnish.
+* **No English was lost.** Hungarian training improved English, and only CPT cost about 3 points on English Belebele.
+* **Two thirds of the Belebele questions overlap with SIB-200 training sentences.** It did not change our
+  conclusions, but anyone training on SIB-200 and testing on Belebele should check this.
+
+### Limitations
+
+* Small test sets (204 SIB-200 sentences, 299 Belebele questions, 103 clean ones) and only 3 seeds.
+  Differences of 1–2 points can be random.
+* CPT was run once, with one amount of text (3M tokens, much less than real pretraining) and without
+  training the embedding layers.
+* Perplexity was measured on Wikipedia text, the same kind of text as the CPT data.
+* The GPU memory numbers are not comparable with Milestone 2: on the Colab T4 with a newer Unsloth version
+  a LoRA run used 6.4–8.1 GB, compared with 3.0 GB on the laptop GPU. Training time was about 2 minutes per
+  LoRA run in both cases.
+
+---
+
 ## How to reproduce
 
 **Local (what we used):** a CUDA GPU with at least 6 GB and Python 3.11.
@@ -200,6 +343,10 @@ uv pip install --python .venv -r requirements.txt
    can be restarted if it stops. The saved outputs were produced this way, so each run shows when it was
    originally trained.
 
+3. **Milestone 3:** open `milestone3/Milestone3.ipynb` in Google Colab with a T4 GPU and click
+   **Runtime → Run all** (about 3 hours). It downloads Hungarian Wikipedia, checks the overlap, and runs all
+   17 experiments. Like Milestone 2, runs already in `results/runs.csv` are not repeated.
+
 **Google Colab:** open `milestone2/Milestone2.ipynb` with a GPU runtime and click *Run all*. The first cell
 downloads this repository and installs Unsloth.
 
@@ -207,4 +354,5 @@ downloads this repository and installs Unsloth.
 
 * [SIB-200](https://github.com/dadelani/sib-200) ([paper](https://arxiv.org/abs/2309.07445)) and [Belebele](https://huggingface.co/datasets/facebook/belebele)
 * [Unsloth](https://github.com/unslothai/unsloth) (we started from its free Qwen3 Colab notebook)
+* [Wikipedia dump](https://huggingface.co/datasets/wikimedia/wikipedia) (Hungarian, English, Finnish and Estonian, version 20231101)
 * [LoRA](https://arxiv.org/abs/2106.09685) and [QLoRA](https://arxiv.org/abs/2305.14314)

@@ -1,0 +1,30 @@
+{
+ "wikipedia_version": "20231101",
+ "ngram_words": 8,
+ "min_chars": 1000,
+ "ppl": {
+  "hun_Latn": {
+   "articles": 50,
+   "tokens": 50381
+  },
+  "eng_Latn": {
+   "articles": 52,
+   "tokens": 50265
+  },
+  "fin_Latn": {
+   "articles": 52,
+   "tokens": 50904
+  },
+  "est_Latn": {
+   "articles": 52,
+   "tokens": 50793
+  }
+ },
+ "cpt": {
+  "articles_checked": 546,
+  "articles_removed": 0,
+  "articles_kept": 546,
+  "tokens_kept": 3013392,
+  "removed": []
+ }
+}
